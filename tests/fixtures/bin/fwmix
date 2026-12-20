@@ -1,0 +1,8 @@
+#!/bin/sh
+# has a man page, but one of its sub-commands (plug) is only known by --help, three levels deep
+case "$*" in
+  "plug up --help") printf 'Usage: fwmix plug up\n\nOptions:\n  -d, --detach         Run in the background\n      --build          Build first\n      --bare           Bare mode\n' ;;
+  "plug --help") printf 'Usage: fwmix plug COMMAND\n\nOptions:\n  -f, --file FILE   Configuration\n\nCommands:\n  up       Start it all\n  down     Stop it all\n' ;;
+  "--help"|"auth --help") printf 'Usage: fwmix COMMAND\n\nManagement Commands:\n  plug*     A plugin\n\nCORE COMMANDS\n  auth:     Log in\n  native    From the help\n' ;;
+  *) echo "ARGS:$*" ;;
+esac

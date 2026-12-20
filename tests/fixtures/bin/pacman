@@ -1,0 +1,7 @@
+#!/bin/sh
+# test shim: only knows the package "fwtool" (provides usr/bin/fwtool)
+case "$*" in
+  *-Fq*usr/bin/fwtool*) echo extra/fwtool ;;
+  *-Si*fwtool*) echo "Description     : A tool that is not installed" ;;
+esac
+exit 0

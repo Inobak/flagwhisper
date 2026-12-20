@@ -1,0 +1,10 @@
+LS(1)                    Commandes de l'utilisateur                    LS(1)
+
+NOM
+       ls - Afficher le contenu d'un répertoire
+
+DESCRIPTION
+       -a, --all
+              ne pas ignorer les entrées commençant par ".". Affiche les cachés.
+
+       -l     utiliser un format de liste long.

@@ -1,0 +1,36 @@
+.TH FWOPTS 1
+.SH NAME
+fwopts \- options of every kind
+.SH SYNOPSIS
+.B fwopts
+[options] COMMAND
+.SH OPTIONS
+.TP
+.BR \-a ", " \-\-all
+Show everything.
+.TP
+.BR \-r ", " \-R ", " \-\-recursive
+Walk the directories.
+.TP
+.BR \-o ", " \-\-output " " FILE
+Write to FILE.
+.TP
+.BR \-v ", " \-\-verbose
+Be verbose. May be given multiple times.
+.TP
+.BR \-i [\fISUFFIX\fR]
+Edit in place.
+.TP
+.BR \-q
+Print nothing.
+.SH COMMANDS
+.PP
+start [UNIT...]
+.RS 4
+Start the units.
+.RE
+.PP
+status
+.RS 4
+Show the status, i.e. what runs.
+.RE

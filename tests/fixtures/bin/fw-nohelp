@@ -1,0 +1,33 @@
+#!/bin/sh
+if [ "$1" = run ]; then
+cat <<'H'
+Usage: fw-nohelp run [OPTIONS] SERVICE
+
+Run a one-off command on a service
+
+Options:
+  -d, --detach         Run in the background
+  -e, --env KEY=VAL    Set an environment variable
+  -u, --user USER      Run as this user
+  -w, --workdir DIR    Working directory
+  -T, --no-tty         Disable pseudo-tty allocation
+H
+exit 0
+fi
+cat <<'H'
+Usage: fw-nohelp [OPTIONS] COMMAND
+
+Options:
+  -f, --file FILE      Configuration file to read
+  -q, --quiet          Print nothing
+  -n, --dry-run        Do not change anything
+  -p, --port PORT      Port to listen on
+  -t, --timeout SECS   Give up after SECS
+  -w, --workers N      Number of workers
+
+Commands:
+  build                Build or rebuild services
+  run                  Run a one-off command on a service
+
+Run 'fw-nohelp COMMAND --help' for more information on a command.
+H

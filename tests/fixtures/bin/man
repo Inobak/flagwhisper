@@ -1,0 +1,4 @@
+#!/bin/sh
+# test shim: with FWT_SLOW=1, rendering a page takes 1 s (man -w stays instant)
+[ "$FWT_SLOW" = 1 ] && [ "$1" != "-w" ] && sleep 1
+exec /usr/bin/man "$@"

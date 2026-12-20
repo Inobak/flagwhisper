@@ -1,0 +1,10 @@
+LS(1)                    Dienstprogramme für Benutzer                    LS(1)
+
+BEZEICHNUNG
+       ls - Verzeichnisinhalte auflisten
+
+BESCHREIBUNG
+       -a, --all
+              Einträge, die mit . beginnen, nicht ignorieren. Zeigt versteckte Dateien.
+
+       -l     Ein langes Listenformat verwenden.

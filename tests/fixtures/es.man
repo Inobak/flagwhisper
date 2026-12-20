@@ -1,0 +1,10 @@
+LS(1)                    Órdenes de usuario                    LS(1)
+
+NOMBRE
+       ls - lista el contenido de directorios
+
+DESCRIPCIÓN
+       -a, --all
+              no ignora las entradas que comienzan con «.». Muestra ocultos.
+
+       -l     usa un formato de listado largo.
