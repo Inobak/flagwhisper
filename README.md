@@ -18,6 +18,7 @@
 * **Guides you word after word, for any command.** `docker ␣` lists the sub-commands with their description, `docker c` narrows the list, `docker compose up -` lists the options of `up` only. Options already written (`-d`, hence `--detach`) leave the list.
 * **Choose with the keyboard:** `↓` or `Tab` enters the list, `Enter` writes the choice without running the line ([details](#choosing-in-the-list)).
 * **Searches the descriptions too:** `pacman --cache` shows `--cachedir`, then every option whose description mentions “cache”, with the word highlighted. From 3 letters on, for options and sub-commands (`docker registr` → `login`, `pull`, `push`…).
+* **Only lists what fits:** when the man page says which operation an option is for, `pacman --clean ␣` answers `--clean: use it with -S` and drops the options of the other operations (pacman, yay, paru… — most man pages do not say it).
 * **Warns about duplicates:** `cp -aRa` → `⚠ a: already used in this command`, spellings of the same option included (`cp -rR`). No warning where repeating makes sense: options that take a value (`curl -H … -H …`) or documented as repeatable (`ssh -vvv`, `pacman -Syy`).
 * **Portable:** tested in Docker on Debian, Ubuntu, Fedora, openSUSE, Arch and Alpine (`tests/docker.sh`); macOS/BSD paths are written for but untested.
 * **Not installed yet?** Commands that are missing are matched to their package through the local package databases (pacman, apt-file, dnf, zypper, apk, xbps, brew, pkg), never the network.

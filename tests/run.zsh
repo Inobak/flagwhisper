@@ -115,6 +115,16 @@ hasnt "an option already written is out"  "$(dbg 'fwopts -r --direct')" 'Walk'
 eq  "sub-commands too"                    "$(dbg 'fwopts units')" '› in the descriptions|start  Start the units'
 has "the word found stays visible"        "$(dbg 'fwdemo --hidden' COLUMNS=40)" 'ncludes hidden'
 
+print "# options that only work with some operations"
+eq  "--clean: names the operation, lists what goes with it" "$(dbg 'fwpac --clean ')" 'ℹ --clean: use it with -S|-S, --sync     Fetch|-v, --verbose  Say more|--print        Only show|-i, --info     About a remote package'
+eq  "--print: two operations"             "$(dbg 'fwpac --print -')" 'ℹ --print: use it with -S, -R|-R, --remove   Take away|-S, --sync     Fetch|-v, --verbose  Say more|-c, --clean    Empty the store|-i, --info     About a remote package'
+eq  "two options narrow it further"       "$(dbg 'fwpac --print --info --')" 'ℹ --print, --info: use it with -S|--sync     Fetch|--verbose  Say more|--clean    Empty the store'
+eq  "the operation is written: as before" "$(dbg 'fwpac --clean -S ')" '› options|-v, --verbose  Say more|--print        Only show|-i, --info     About a remote package'
+eq  "--sync counts as -S"                 "$(dbg 'fwpac --sync ')" '› options|-v, --verbose  Say more|--print        Only show|-c, --clean    Empty the store|-i, --info     About a remote package'
+eq  "wrong operation afterwards"          "$(dbg 'fwpac --clean -Q')" '--clean → ⚠ does not apply to -Q (SYNC OPTIONS (APPLY TO -S))'
+has "option of another operation"         "$(dbg 'fwpac --clean --changelog')" '⚠ does not apply to -S (QUERY OPTIONS'
+hasnt "right operation: no warning"       "$(dbg 'fwpac --clean -S')" '⚠'
+
 print "# options already used"
 W="$(dbg 'fwopts -ar')";      has "first use: no warning"            $W 'r → Walk the directories|'
 hasnt "used options leave the list"                                  $W '--all'

@@ -13,6 +13,7 @@
 * **Guide mot après mot, pour toute commande.** `docker ␣` liste les sous-commandes avec leur description, `docker c` réduit la liste, `docker compose up -` ne liste que les options de `up`. Les options déjà écrites (`-d`, donc `--detach`) quittent la liste.
 * **Choix au clavier :** `↓` ou `Tab` entre dans la liste, `Entrée` écrit le choix sans lancer la commande ([détails](#choisir-dans-la-liste)).
 * **Cherche aussi dans les descriptions :** `pacman --cache` montre `--cachedir`, puis toutes les options dont la description parle de « cache », mot surligné. À partir de 3 lettres, pour les options et les sous-commandes (`docker registr` → `login`, `pull`, `push`…).
+* **Ne liste que ce qui va ensemble :** quand le man dit à quelle opération sert une option, `pacman --clean ␣` répond `--clean : à utiliser avec -S` et retire les options des autres opérations (pacman, yay, paru… — la plupart des mans ne le disent pas).
 * **Signale les doublons :** `cp -aRa` → `⚠ a : déjà utilisé dans cette commande`, synonymes compris (`cp -rR`). Pas d'alerte quand répéter a un sens : options à valeur (`curl -H … -H …`) ou documentées comme répétables (`ssh -vvv`, `pacman -Syy`).
 * **Portable :** testé sous Docker sur Debian, Ubuntu, Fedora, openSUSE, Arch et Alpine (`tests/docker.sh`) ; macOS/BSD prévus mais non testés.
 * **Pas encore installée ?** Une commande absente est reliée à son paquet via les bases de paquets locales (pacman, apt-file, dnf, zypper, apk, xbps, brew, pkg), jamais via le réseau.

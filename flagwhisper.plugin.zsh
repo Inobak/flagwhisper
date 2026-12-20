@@ -18,12 +18,12 @@
 #   FW_ICON_ERR FW_ICON_WARN FW_ICON_SEL FW_ARROW                  symbols / emoji
 # Commands: flagwhisper-clear · flagwhisper-lang xx · flagwhisper-debug "cmd -x" <index>
 
-typeset -gA FWPKG FWK FWE FWL FWC FWN FWOK FWPEND FWFD _FW_U
+typeset -gA FWS FWPKG FWK FWE FWL FWC FWN FWOK FWPEND FWFD _FW_U
 typeset -ga _FW_RK _FW_RD _FW_RI
 typeset -gA _FW_ORIG
 typeset -g _FW_TIMEOUT _FW_KW _FW_KEY _FW_HAS _FW_TAIL _FW_PENDING _FW_NODOC _FW_PL _FW_FIT
 typeset -g _FW_FL _FW_G _FW_NA _FW_WANT _FW_IN _FW_MAX=20 _FW_RT=0
-typeset -g _FW_PAGE _FW_WS=1 _FW_APPEND _FW_ONE _FW_SEL=0 _FW_TOP=1 _FW_SELLN=0 _FW_MSG _FW_DELEG=0 _FW_HIST _FW_FIND _FW_AT=0
+typeset -g _FW_PAGE _FW_WS=1 _FW_APPEND _FW_ONE _FW_SEL=0 _FW_TOP=1 _FW_SELLN=0 _FW_MSG _FW_DELEG=0 _FW_HIST _FW_FIND _FW_AT=0 _FW_OK _FW_BY
 : ${FW_CACHE:=${XDG_CACHE_HOME:-$HOME/.cache}/flagwhisper}
 : ${FW_HELP:=0}
 : ${FW_DEBUG:=0}
@@ -35,7 +35,7 @@ typeset -g _FW_PAGE _FW_WS=1 _FW_APPEND _FW_ONE _FW_SEL=0 _FW_TOP=1 _FW_SELLN=0 
 _FW_DIR=${${(%):-%x}:A:h}
 [[ -r $_FW_DIR/flagwhisper.awk ]] || _FW_DIR=${0:A:h}
 
-flagwhisper-clear() { rm -rf -- $FW_CACHE; FWPKG=(); FWK=(); FWE=(); FWL=(); FWC=(); FWN=(); FWOK=(); }
+flagwhisper-clear() { rm -rf -- $FW_CACHE; FWPKG=(); FWS=(); FWK=(); FWE=(); FWL=(); FWC=(); FWN=(); FWOK=(); }
 
 # `timeout` is GNU coreutils (gtimeout on macOS+brew); without either, run without a limit
 if (( $+commands[timeout] )); then _FW_TIMEOUT='timeout 2'
@@ -259,6 +259,43 @@ _fw_known() {
     || whence -p -- $1 &>/dev/null
 }
 
+# Operations a section is about: "SYNC OPTIONS (APPLY TO -S AND -U)" -> REPLY=SU.
+# Language-neutral: -X counts if the page also describes -X in another section.
+_fw_sec_ops() {
+  emulate -L zsh
+  local id="$1:$2" w g
+  if [[ -z ${FWS[$id]} ]]; then
+    FWS[$id]=.
+    if [[ $2 == *-[A-Z]* ]]; then
+      for w in ${=2//[^A-Z-]/ }; do
+        [[ $w == -[A-Z] && -n ${FWK[$1:${w[2]}]} ]] || continue
+        g=${${=FWK[$1:${w[2]}]}[1]}
+        [[ ${FWE[$1:$g]%%$'\x1e'*} != $2 ]] && FWS[$id]+=${w[2]}
+      done
+    fi
+  fi
+  REPLY=${FWS[$id]#.}
+}
+
+# Option $2 written before any operation: keep in _FW_OK the operations it works with
+# (pacman --clean -> S), in _FW_BY the options that say so. No restriction: nothing changes.
+_fw_narrow() {
+  emulate -L zsh
+  local page=$1 key=$2 g l all= ok=
+  for g in ${=FWK[$page:$key]}; do
+    _fw_sec_ops $page "${FWE[$page:$g]%%$'\x1e'*}"
+    [[ -n $REPLY ]] || return 0
+    all+=$REPLY
+  done
+  [[ -n $all ]] || return 0
+  for l in ${(us::)all}; do [[ -z $_FW_OK || $_FW_OK == *$l* ]] && ok+=$l; done
+  [[ -n $ok ]] || return 0                       # they exclude each other: the first one wins
+  (( ${#key} == 1 )) && key=-$key
+  _FW_OK=$ok; _FW_BY+=${_FW_BY:+, }$key
+  # the same key may be described once per operation: all of them are used now
+  for g in ${=FWK[$page:$2]}; do : ${_FW_U[$g]:=$key}; done
+}
+
 # Record the options of one word into _FW_U (entry -> how it was written).
 # $1=page $2=word $3=operation $4=stop after that many characters (optional)
 # Sets _FW_WANT to the option whose value is expected next ("" = none), and _FW_IN to the
@@ -271,6 +308,7 @@ _fw_use() {
     (( n < ${#w} )) && return
     _fw_lookup $page ${w%%=*} $op || return
     : ${_FW_U[$_FW_G]:=${w%%=*}}
+    c=$_FW_FL; [[ -z $op ]] && _fw_narrow $page ${w%%=*}; _FW_FL=$c
     [[ $_FW_FL == *v* && $w != *=* ]] && _FW_WANT=${w%%=*}
     return
   fi
@@ -278,6 +316,7 @@ _fw_use() {
     c=${w[i]}
     _fw_lookup $page $c $op || continue
     : ${_FW_U[$_FW_G]:=-$c}
+    [[ -z $op ]] && _fw_narrow $page $c
     if [[ $_FW_FL == *[vo]* ]]; then
       if (( i < ${#w} )); then _FW_IN=$c; elif [[ $_FW_FL == *v* ]]; then _FW_WANT=$c; fi
       return
@@ -335,12 +374,20 @@ _fw_add_opts() {
     for g in ${=FWL[$page]}; do
       if [[ ${FWE[$page:$g]%%$'\x1e'*} == *"-$op"* ]]; then opsec=${FWE[$page:$_FW_G]%%$'\x1e'*}; break; fi
     done
+  elif [[ -z $op && -n $_FW_OK ]]; then
+    # no operation yet, but the options written only work with some of them
+    g=${${=FWK[$page:${_FW_OK[1]}]}[1]}; opsec=${FWE[$page:$g]%%$'\x1e'*}
   fi
   for g in ${=FWL[$page]}; do
     e=("${(@ps:\x1e:)FWE[$page:$g]}")
     [[ -n ${_FW_U[$g]} && ${e[3]} != *[vr]* ]] && continue
     [[ -n $op && ${e[1]} == *-[A-Z]* && ${e[1]} != *"-$op"* ]] && continue
-    [[ -n $opsec && ${e[1]} == $opsec ]] && continue
+    if [[ -z $op && -n $_FW_OK ]]; then
+      if [[ ${e[1]} == $opsec ]]; then [[ " ${e[4]} " == *" "[$_FW_OK]" "* ]] || continue
+      else _fw_sec_ops $page "${e[1]}"; [[ -z $REPLY || $REPLY == *[$_FW_OK]* ]] || continue; fi
+    else
+      [[ -n $opsec && ${e[1]} == $opsec ]] && continue
+    fi
     if [[ -n $find ]]; then
       [[ " ${e[4]}" == *" "${(b)pfx}* ]] && continue
       _fw_at "${e[4]} ${e[2]}" $find; (( _FW_AT )) || continue
@@ -391,6 +438,14 @@ _fw_title() {
   emulate -L zsh; setopt extended_glob
   printf -v REPLY "%s $1" "$FW_ICON_HINT" ""
   REPLY=${REPLY%% #}; REPLY=${REPLY%[:：]}; REPLY=${REPLY%% #}
+}
+
+# First line above the options: their title, or the operation that is still missing
+_fw_title_opts() {
+  emulate -L zsh
+  if [[ -z $1 && -n $_FW_OK ]]; then
+    printf -v REPLY "%s $FW_T_NEEDS" "$FW_ICON_INFO" "$_FW_BY" "-${(j:, -:)${(s::)_FW_OK}}"
+  else _fw_title "$FW_T_OPTS"; fi
 }
 
 # REPLY = $1 (first line) + the collected rows. Returns 1 when there are none.
@@ -458,7 +513,7 @@ _fw_describe_core() {
   emulate -L zsh; setopt extended_glob
   local buf=$1 idx=$2 s e word w cmd wrapper op ch key page parent skip pos=0 ended=0 at_end=0 msg
   local -a pre args post
-  REPLY=; _FW_PENDING=; _FW_NODOC=; _FW_WANT=; _FW_IN=; _FW_U=(); _fw_rows
+  REPLY=; _FW_PENDING=; _FW_NODOC=; _FW_WANT=; _FW_IN=; _FW_U=(); _FW_OK=; _FW_BY=; _fw_rows
   (( idx < 1 || idx > ${#buf} )) && return
   (( idx == ${#buf} )) && at_end=1
   if [[ ${buf[idx]} == ' ' ]]; then
@@ -516,10 +571,10 @@ _fw_describe_core() {
     if [[ -n $skip ]]; then skip=; [[ $w != -* ]] && { _FW_WANT=; continue }; fi
     if [[ $w == -- ]]; then ended=1; _FW_WANT=; break; fi
     if [[ $w == -?* ]]; then
-      _fw_op "$w" "$op" && op=$REPLY
+      _fw_op "$w" "$op" "$page" && op=$REPLY
       _fw_use "$page" "$w" "$op"; skip=$_FW_WANT
     elif (( pos == 0 )) && [[ -n ${FWK[${page}:cmd:${w}]} ]]; then
-      parent=$page; page="$page $w"; op=; _FW_U=(); _FW_WANT=
+      parent=$page; page="$page $w"; op=; _FW_U=(); _FW_OK=; _FW_BY=; _FW_WANT=
       _fw_load $page
     else (( pos++ )); _FW_WANT=; fi
   done
@@ -547,7 +602,7 @@ _fw_describe_core() {
       else (( _FW_RT += ${FWN[$page]:-0} ))         # no room for them: only counted
       fi
     else
-      _fw_title "$FW_T_OPTS"; msg=$REPLY
+      _fw_title_opts "$op"; msg=$REPLY
       _fw_add_opts $page "" "$op"
     fi
     _fw_flush "$msg" || { REPLY=; [[ ${FWOK[$page]} != 1 && ${FWOK[$cmd]} != 1 ]] && _FW_NODOC=$cmd }
@@ -574,11 +629,18 @@ _fw_describe_core() {
   fi
 
   # options written after the cursor must not be suggested either
-  _fw_op "$word" "$op" && op=$REPLY
+  w=$op; _fw_op "$word" "$op" "$page" && op=$REPLY
   REPLY=
+  # the operation being written does not go with what was written before it
+  if [[ -z $w && -n $op && -n $_FW_OK && $_FW_OK != *$op* && -n ${FWK[$page:$op]} ]]; then
+    key=${${_FW_BY%%, *}}; (( ${#key} == 2 )) && w=${key[2]} || w=$key
+    w=${${=FWK[$page:$w]}[1]}
+    printf -v REPLY "$key $FW_ARROW %s $FW_T_NOTAPPLY" "$FW_ICON_WARN" "$op" "${FWE[$page:$w]%%$'\x1e'*}"
+    return
+  fi
   if [[ $word == (-|--) ]]; then
     (( at_end )) || return
-    _fw_title "$FW_T_OPTS"; msg=$REPLY
+    _fw_title_opts "$op"; msg=$REPLY
     _fw_add_opts $page ${word:#-} "$op"
     _fw_flush "$msg" || { REPLY=; [[ ${FWOK[$page]} != 1 ]] && _FW_NODOC=$cmd }
     return
@@ -603,10 +665,11 @@ _fw_describe_core() {
     if (( ${#_FW_RK} )); then _FW_ONE=${#_FW_RK}; _fw_title "$FW_T_MATCHES"; _fw_flush "$REPLY"; return; fi
   fi
 
-  local dup= fl= glued=$_FW_IN
-  if _fw_lookup $page $key $op; then
+  local dup= fl= glued=$_FW_IN eff=$op
+  [[ -z $op && ${#_FW_OK} == 1 ]] && eff=$_FW_OK
+  if _fw_lookup $page $key $eff; then
     msg=$REPLY; fl=$_FW_FL; dup=${_FW_U[$_FW_G]}
-    if [[ -n $_FW_NA ]]; then printf -v msg "%s $FW_T_NOTAPPLY" "$FW_ICON_WARN" "$op" "$_FW_NA"; dup=
+    if [[ -n $_FW_NA ]]; then printf -v msg "%s $FW_T_NOTAPPLY" "$FW_ICON_WARN" "$eff" "$_FW_NA"; dup=
     elif [[ -n $glued || $fl == *[vor]* ]]; then dup=; fi
     if [[ -n $dup ]]; then
       if [[ ${dup#-} == $key || $dup == $key ]]; then printf -v w "%s $FW_T_DUP" "$FW_ICON_WARN" "$ch"
@@ -642,9 +705,21 @@ _fw_describe_core() {
   else REPLY=; fi
 }
 
-# Operation of a word = its first capital (pacman -Syu, tar -A). Keeps the one already known.
+# Operation of a word = its first capital (pacman -Syu, tar -A), or the one its long name
+# stands for (--sync) if the page $3 has options for it. Keeps the one already known.
 _fw_op() {
   emulate -L zsh
+  local g k o
+  if [[ -z $2 && $1 == --* ]]; then
+    g=${${=FWK[$3:$1]}[1]}
+    [[ -n $g ]] && for k in ${=FWE[$3:$g]##*$'\x1e'}; do
+      [[ $k == [A-Z] ]] || continue
+      for o in ${=FWL[$3]}; do
+        _fw_sec_ops $3 "${FWE[$3:$o]%%$'\x1e'*}"
+        [[ $REPLY == *$k* ]] && { REPLY=$k; return }
+      done
+    done
+  fi
   REPLY=$2
   [[ -n $2 || $1 != -[^-]* ]] && return
   REPLY=${${(s::)1[2,-1]}[(r)[A-Z]]}
