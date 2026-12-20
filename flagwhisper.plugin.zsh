@@ -14,7 +14,7 @@
 #   FW_KEYS=0              leave Tab and Down alone (no selection in the list)
 #   FW_SYNC=1              build caches synchronously (no background learning)
 #   FW_CACHE=dir           cache directory (default ~/.cache/flagwhisper)
-#   FW_C_FLAG FW_C_CMD FW_C_ARROW FW_C_DESC FW_C_WARN FW_C_ERR FW_C_SEL   colors (color style)
+#   FW_C_FLAG FW_C_CMD FW_C_ARROW FW_C_DESC FW_C_WARN FW_C_ERR FW_C_SEL FW_C_MATCH   colors (color style)
 #   FW_ICON_ERR FW_ICON_WARN FW_ICON_SEL FW_ARROW                  symbols / emoji
 # Commands: flagwhisper-clear · flagwhisper-lang xx · flagwhisper-debug "cmd -x" <index>
 
@@ -23,7 +23,7 @@ typeset -ga _FW_RK _FW_RD _FW_RI
 typeset -gA _FW_ORIG
 typeset -g _FW_TIMEOUT _FW_KW _FW_KEY _FW_HAS _FW_TAIL _FW_PENDING _FW_NODOC _FW_PL _FW_FIT
 typeset -g _FW_FL _FW_G _FW_NA _FW_WANT _FW_IN _FW_MAX=20 _FW_RT=0
-typeset -g _FW_PAGE _FW_WS=1 _FW_APPEND _FW_ONE _FW_SEL=0 _FW_TOP=1 _FW_SELLN=0 _FW_MSG _FW_DELEG=0 _FW_HIST
+typeset -g _FW_PAGE _FW_WS=1 _FW_APPEND _FW_ONE _FW_SEL=0 _FW_TOP=1 _FW_SELLN=0 _FW_MSG _FW_DELEG=0 _FW_HIST _FW_FIND _FW_AT=0
 : ${FW_CACHE:=${XDG_CACHE_HOME:-$HOME/.cache}/flagwhisper}
 : ${FW_HELP:=0}
 : ${FW_DEBUG:=0}
@@ -287,13 +287,31 @@ _fw_use() {
 
 # ── list of suggestions: rows are collected in _FW_RK (keys), _FW_RD (descriptions) and
 # _FW_RI (what choosing the row writes: "c name", "- -a", "v- -o" (takes a value), "o- --color" (optional one); "" = title)
-_fw_rows() { _FW_RK=(); _FW_RD=(); _FW_RI=(); _FW_RT=0; _FW_APPEND=; _FW_ONE= }
+_fw_rows() { _FW_RK=(); _FW_RD=(); _FW_RI=(); _FW_RT=0; _FW_APPEND=; _FW_ONE=; _FW_FIND= }
+
+# Where does a word starting with $2 begin in $1? -> _FW_AT (0 = nowhere), any case
+_fw_at() {
+  emulate -L zsh; setopt extended_glob
+  local t=" $1"
+  _FW_AT=${t[(i)(#i)[^[:alnum:]]${(b)2}]}
+  (( _FW_AT > ${#1} )) && _FW_AT=0
+}
 
 # Sub-commands of page $1 starting with $2, except $2 itself
+# With $3: the ones that do not start with $2 but mention $3 (name or description)
 _fw_add_cmds() {
   emulate -L zsh
   local page=$1 n
   local -a names e
+  if [[ -n $3 ]]; then
+    for n in ${${=FWC[$page]}:#${(b)2}*}; do
+      e=("${(@ps:\x1e:)FWE[$page:${FWK[${page}:cmd:${n}]% }]}")
+      _fw_at "$n ${e[2]}" $3; (( _FW_AT )) || continue
+      (( _FW_RT++ ))
+      (( ${#_FW_RK} < _FW_MAX )) && { _FW_RK+=($n); _FW_RD+=("${e[2]}"); _FW_RI+=("c $n") }
+    done
+    return
+  fi
   names=(${(M)${=FWC[$page]}:#${(b)2}*}); [[ -n $2 ]] && names=(${names:#${(b)2}})
   (( _FW_RT += ${#names} ))
   for n in ${names[1,_FW_MAX-${#_FW_RK}]}; do
@@ -304,9 +322,10 @@ _fw_add_cmds() {
 
 # Options of page $1 not written yet (nor excluded by the operation $3).
 # $2: "" = all, "--" = long ones, "--ab" or "-na" = those starting with it
+# $4: the ones that do not start with $2 but mention $4 (name or description)
 _fw_add_opts() {
   emulate -L zsh
-  local page=$1 pfx=$2 op=$3 g k label
+  local page=$1 pfx=$2 op=$3 find=$4 g k label
   local -a e
   local -A seen
   # an operation is chosen (pacman -S): the other operations are out, i.e. the options of its
@@ -322,6 +341,11 @@ _fw_add_opts() {
     [[ -n ${_FW_U[$g]} && ${e[3]} != *[vr]* ]] && continue
     [[ -n $op && ${e[1]} == *-[A-Z]* && ${e[1]} != *"-$op"* ]] && continue
     [[ -n $opsec && ${e[1]} == $opsec ]] && continue
+    if [[ -n $find ]]; then
+      [[ " ${e[4]}" == *" "${(b)pfx}* ]] && continue
+      _fw_at "${e[4]} ${e[2]}" $find; (( _FW_AT )) || continue
+      [[ " ${e[4]}" == *" --"* ]] && pfx=-- || pfx=
+    fi
     label=
     for k in ${=e[4]}; do
       (( ${#k} == 1 )) && k=-$k
@@ -334,7 +358,32 @@ _fw_add_opts() {
       _FW_RK+=(${label#, }); _FW_RD+=("${e[2]}"); label=${label#, }
       _FW_RI+=("${${(M)e[3]:#*v*}:+v}${${(M)e[3]:#*o*}:+o}- ${label%%, *}")
     }
+    [[ -n $find ]] && pfx=$2
   done
+}
+
+# Below the names that match: what mentions the word being typed in its description.
+# $1=page $2=word $3=operation $4=1 for sub-commands. From 3 letters on.
+_fw_find() {
+  emulate -L zsh; setopt extended_glob
+  local term=${2##-#} n=${#_FW_RK} t=$_FW_RT
+  (( ${#term} >= 3 )) || return 0
+  _FW_FIND=$term
+  _fw_title "$FW_T_INDESC"
+  (( n < _FW_MAX )) && { _FW_RK+=("$REPLY"); _FW_RD+=(""); _FW_RI+=("") }
+  if [[ $4 == 1 ]]; then _fw_add_cmds $1 "$2" "$term"; else _fw_add_opts $1 "$2" "$3" "$term"; fi
+  if (( _FW_RT == t )); then
+    _FW_RK=("${(@)_FW_RK[1,n]}"); _FW_RD=("${(@)_FW_RD[1,n]}"); _FW_RI=("${(@)_FW_RI[1,n]}")
+  elif (( n < _FW_MAX )); then (( _FW_RT++ )); fi
+  return 0
+}
+
+# Show the rows, with the title of the first ones as first line
+_fw_flush_title() {
+  emulate -L zsh
+  REPLY=${_FW_RK[1]}
+  _FW_RK=("${(@)_FW_RK[2,-1]}"); _FW_RD=("${(@)_FW_RD[2,-1]}"); _FW_RI=("${(@)_FW_RI[2,-1]}"); (( _FW_RT-- ))
+  _fw_flush "$REPLY"
 }
 
 # Title above the rows that follow. $1=format
@@ -353,6 +402,8 @@ _fw_flush() {
   if (( _FW_RT > ${#_FW_RK} && ${#_FW_RK} >= _FW_MAX && ${#_FW_RK} > 1 )); then
     _FW_RK[-1]=(); _FW_RD=("${(@)_FW_RD[1,${#_FW_RK}]}")
   fi
+  # no title without anything below it
+  [[ ${_FW_RK[-1]} == "$FW_ICON_HINT "* ]] && { _FW_RK[-1]=(); (( _FW_RT-- )) }
   _FW_KW=0; _fw_width 1 ${#_FW_RK}
   _fw_format 1 ${#_FW_RK}
   (( _FW_RT > ${#_FW_RK} )) && REPLY+=$'\n'"… +$(( _FW_RT - ${#_FW_RK} ))"
@@ -373,12 +424,20 @@ _fw_width() {
 # Append rows $1 to $2 to REPLY, key column _FW_KW wide
 _fw_format() {
   emulate -L zsh
-  local i k d w=$_FW_KW cols=${COLUMNS:-80}
+  local i k d n w=$_FW_KW cols=${COLUMNS:-80}
   (( cols < 20 )) && cols=80
   for (( i = $1; i <= $2; i++ )); do
     k=${_FW_RK[i]}; d=${_FW_RD[i]}
     if [[ $k == "$FW_ICON_HINT "* ]]; then REPLY+=$'\n'$k; continue; fi
     (( ${#k} > w )) && k="${k[1,w-1]}…"
+    if [[ -n $_FW_FIND && ${#d} -gt $(( cols - 6 - w )) ]]; then
+      # the word found would be cut off: start the text later, as late as the line stays full
+      _fw_at "$d" $_FW_FIND
+      if (( _FW_AT + ${#_FW_FIND} > cols - 7 - w )); then
+        n=$(( ${#d} - cols + 8 + w ))
+        d="…${d[_FW_AT-12 < n ? _FW_AT-12 : n,-1]}"
+      fi
+    fi
     _fw_fit "$d" $(( cols - 6 - w ))
     if [[ -n $_FW_FIT ]]; then REPLY+=$'\n'"${(r:w:)k}  $_FW_FIT"; else REPLY+=$'\n'$k; fi
   done
@@ -501,8 +560,15 @@ _fw_describe_core() {
     key=${FWK[${page}:cmd:${word}]% }
     if [[ -n $key ]]; then
       w=${${(@ps:\x1e:)FWE[$page:$key]}[2]}; msg="$word${w:+ $FW_ARROW $w}"
-    else _fw_title "$FW_T_MATCHES"; msg=$REPLY; _FW_ONE=1; fi
-    (( at_end )) && _fw_add_cmds $page "$word"
+    else _fw_title "$FW_T_MATCHES"; msg=$REPLY; fi
+    if (( at_end )); then
+      _fw_add_cmds $page "$word"
+      if [[ -z $key ]]; then
+        _FW_ONE=${#_FW_RK}
+        _fw_find $page "$word" "" 1
+        (( _FW_ONE == 0 && ${#_FW_RK} )) && { _fw_flush_title; return }
+      fi
+    fi
     _fw_flush "$msg" || { [[ -n $key ]] || REPLY= }
     return
   fi
@@ -534,7 +600,7 @@ _fw_describe_core() {
   # -na: a -word being typed (find -name) rather than a group of letters
   if (( at_end && ${#word} > 2 )) && [[ $word != --* && $key != -* ]]; then
     _fw_add_opts $page "$word" "$op"
-    if (( ${#_FW_RK} )); then _FW_ONE=1; _fw_title "$FW_T_MATCHES"; _fw_flush "$REPLY"; return; fi
+    if (( ${#_FW_RK} )); then _FW_ONE=${#_FW_RK}; _fw_title "$FW_T_MATCHES"; _fw_flush "$REPLY"; return; fi
   fi
 
   local dup= fl= glued=$_FW_IN
@@ -562,13 +628,17 @@ _fw_describe_core() {
   # not complete yet: what it could become (--ver..., or -na... for find, java)
   if (( at_end )) && [[ $word != *=* ]]; then
     _fw_add_opts $page "$word" "$op"
-    if (( ${#_FW_RK} )); then _FW_ONE=1; _fw_title "$FW_T_MATCHES"; _fw_flush "$REPLY"; return; fi
+    _FW_ONE=${#_FW_RK}
+    [[ $word == --* ]] && _fw_find $page "$word" "$op"
+    if (( _FW_ONE )); then _fw_title "$FW_T_MATCHES"; _fw_flush "$REPLY"; return; fi
   fi
   if [[ -n $parent ]] && _fw_lookup $parent $key; then REPLY="$ch $FW_ARROW $REPLY"
   elif [[ $key == --help && ${FWOK[$page]} == 1 ]]; then REPLY="$key $FW_ARROW $FW_T_STDHELP"
   elif [[ $key == --version && ${FWOK[$page]} == 1 ]]; then REPLY="$key $FW_ARROW $FW_T_STDVERSION"
   elif [[ $key != [0-9?] && ${FWN[$page]:-0} -ge 5 ]]; then
     printf -v REPLY "%s $FW_T_NOTFOUND" "$FW_ICON_ERR" "$ch" "$page"
+    (( ${#_FW_RK} )) && _fw_flush "$REPLY"
+  elif (( ${#_FW_RK} )); then _fw_flush_title
   else REPLY=; fi
 }
 
@@ -623,6 +693,7 @@ flagwhisper-lang
 : ${FW_C_WARN:=fg=208}           # warning: option of another operation
 : ${FW_C_HINT:=fg=8}              # suggestions and notices
 : ${FW_C_ERR:=fg=red,bold}       # error: option not found
+: ${FW_C_MATCH:=fg=yellow,bold}  # word found in a name or a description
 : ${FW_C_SEL:=standout}          # selected row
 # Icons (emoji work: FW_ICON_ERR=❌ FW_ICON_WARN=⚠️ FW_ARROW=➜)
 : ${FW_ICON_ERR:=✗}
@@ -701,6 +772,12 @@ _fw_draw() {
     else
       _fw_hl $off $_FW_KW $FW_C_FLAG
       _fw_hl $(( off + _FW_KW )) $(( ${#ln} - _FW_KW )) $FW_C_DESC
+      if [[ -n $_FW_FIND ]]; then
+        _fw_at "${ln[1,_FW_KW]}" $_FW_FIND
+        (( _FW_AT )) && _fw_hl $(( off + _FW_AT - 1 )) ${#_FW_FIND} $FW_C_MATCH
+        _fw_at "${ln[_FW_KW+1,-1]}" $_FW_FIND
+        (( _FW_AT )) && _fw_hl $(( off + _FW_KW + _FW_AT - 1 )) ${#_FW_FIND} $FW_C_MATCH
+      fi
     fi
     _FW_TAIL+=$'\n'"$pre$ln"
     (( off += ${#ln} + 1 ))
@@ -854,8 +931,8 @@ _fw_orig_key() {
 
 _fw_tab() {
   if (( ! _FW_DELEG )) && _fw_sel_list \
-     && [[ ${BUFFER[_FW_WS]} == - || ${_FW_RI[1]} == 'c '* ]]; then
-    if (( _FW_ONE && ${#_FW_RK} == 1 )); then _FW_KEY=; _fw_sel_accept 1; else _fw_select; fi
+     && [[ ${BUFFER[_FW_WS]} == - || ( ${_FW_RI[1]} == 'c '* && $_FW_ONE != 0 ) ]]; then
+    if [[ $_FW_ONE == 1 ]]; then _FW_KEY=; _fw_sel_accept 1; else _fw_select; fi
     return
   fi
   _FW_KEY=

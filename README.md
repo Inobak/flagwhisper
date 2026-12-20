@@ -17,6 +17,7 @@
 * **Pure zsh.** No dependency, no network call, nothing to compile. (`man`, `sed` and `awk` — already on your machine — do the reading.)
 * **Guides you word after word, for any command.** `docker ␣` lists the sub-commands with their description, `docker c` narrows the list, `docker compose up -` lists the options of `up` only. Options already written (`-d`, hence `--detach`) leave the list.
 * **Choose with the keyboard:** `↓` or `Tab` enters the list, `Enter` writes the choice without running the line ([details](#choosing-in-the-list)).
+* **Searches the descriptions too:** `pacman --cache` shows `--cachedir`, then every option whose description mentions “cache”, with the word highlighted. From 3 letters on, for options and sub-commands (`docker registr` → `login`, `pull`, `push`…).
 * **Warns about duplicates:** `cp -aRa` → `⚠ a: already used in this command`, spellings of the same option included (`cp -rR`). No warning where repeating makes sense: options that take a value (`curl -H … -H …`) or documented as repeatable (`ssh -vvv`, `pacman -Syy`).
 * **Portable:** tested in Docker on Debian, Ubuntu, Fedora, openSUSE, Arch and Alpine (`tests/docker.sh`); macOS/BSD paths are written for but untested.
 * **Not installed yet?** Commands that are missing are matched to their package through the local package databases (pacman, apt-file, dnf, zypper, apk, xbps, brew, pkg), never the network.
@@ -69,7 +70,7 @@ Inobak/flagwhisper
 | Key | Effect |
 |---|---|
 | `↓` | Enter the list. While you are browsing the history, `↓` keeps its usual job. |
-| `Tab` | Enter the list when the word starts with `-` or a sub-command is expected; a single match is written at once. Otherwise your usual completion runs (`cp ` + `Tab` still completes files). |
+| `Tab` | Enter the list when the word starts with `-` or a sub-command is expected; a single name that matches is written at once. Otherwise your usual completion runs (`cp ` + `Tab` still completes files). |
 | `↑` `↓` `Tab` `Shift-Tab` | Move in the list; it scrolls. `↑` on the first row leaves it. |
 | `Enter` | Write the selected option or sub-command. **The line is not run.** After `-a`, choosing `-v` gives `-av`. |
 | `Esc` | Leave the list, the line is untouched. |
@@ -92,7 +93,7 @@ Set them **before** loading the plugin.
 | `FW_SYNC` | `0` | `1`: build caches synchronously instead of in the background. |
 | `FW_CACHE` | `~/.cache/flagwhisper` | Cache directory (`v2/<page>.tsv`). |
 | `FW_DEBUG` | `0` | `1`: log to `$FW_CACHE/debug.log`. |
-| `FW_C_FLAG` `FW_C_CMD` `FW_C_ARROW` `FW_C_DESC` `FW_C_WARN` `FW_C_ERR` `FW_C_HINT` `FW_C_SEL` | blue, cyan, grey, grey, orange, red, grey, reversed | Colours (`color` style), zsh `region_highlight` syntax. |
+| `FW_C_FLAG` `FW_C_CMD` `FW_C_ARROW` `FW_C_DESC` `FW_C_WARN` `FW_C_ERR` `FW_C_HINT` `FW_C_SEL` `FW_C_MATCH` | blue, cyan, grey, grey, orange, red, grey, reversed, yellow | Colours (`color` style), zsh `region_highlight` syntax. |
 | `FW_ICON_ERR` `FW_ICON_WARN` `FW_ICON_HINT` `FW_ICON_INFO` `FW_ICON_SEL` `FW_ARROW` | `✗` `⚠` `›` `ℹ` `❯` `→` | Symbols — emoji work: `FW_ICON_ERR=❌ FW_ICON_WARN=⚠️ FW_ARROW=➜`. |
 
 Commands: `flagwhisper-clear` (empty the cache, e.g. after upgrading a package), `flagwhisper-lang xx`, and `flagwhisper-debug "pacman -Syu" 10` (shows what the plugin sees at character 10).

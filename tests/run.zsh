@@ -104,6 +104,17 @@ eq  "value of an option is not a sub-command"          "$(dbg 'fwmix plug -f up 
 has "FW_MAXLIST caps the list and says what is left"    "$(dbg 'fwdemo -' FW_MAXLIST=3)" '|-b, --brief  Print a brief summary|… +4'
 eq  "a new command starts after a pipe"                 "$(dbg 'fwdemo -a | fwopts -q')" "$(dbg 'fwopts -q')"
 
+print "# search in the descriptions"
+eq  "nothing by that name: error, then what mentions it" "$(dbg 'fwopts --direct')" '✗ --direct: not found in the fwopts man page|› in the descriptions|--recursive  Walk the directories'
+eq  "names first, descriptions below"     "$(dbg 'fwdemo --inc')" '✗ --inc: not found in the fwdemo man page|› in the descriptions|--all  Show all entries. Includes hidden ones'
+eq  "names first (--ver), then the others" "$(dbg 'fwopts --ver')" '› matches|--verbose  Be verbose. May be given multiple times'
+eq  "an option without a long name keeps its letter" "$(dbg 'fwopts --noth')" '✗ --noth: not found in the fwopts man page|› in the descriptions|-q  Print nothing'
+hasnt "only the beginning of words"       "$(dbg 'fwopts --rectories')" 'Walk'
+hasnt "not before 3 letters"              "$(dbg 'fwopts --di')" 'Walk'
+hasnt "an option already written is out"  "$(dbg 'fwopts -r --direct')" 'Walk'
+eq  "sub-commands too"                    "$(dbg 'fwopts units')" '› in the descriptions|start  Start the units'
+has "the word found stays visible"        "$(dbg 'fwdemo --hidden' COLUMNS=40)" 'ncludes hidden'
+
 print "# options already used"
 W="$(dbg 'fwopts -ar')";      has "first use: no warning"            $W 'r → Walk the directories|'
 hasnt "used options leave the list"                                  $W '--all'
@@ -217,6 +228,7 @@ for style in plain color; do
   try "from the last row to the first"              "-a"        "fwdemo -" $D $D $D $D $D $D $D $E
   try "Esc leaves, the line is untouched"           "-c"        "fwdemo -" $'\t' $'\e' c
   try "Up on the first row leaves"                  "-d"        "fwdemo -" $D $U d
+  try "Down, Enter picks a row found by its description" "--brief" "fwdemo --summ" $D $E
   try "any other key is typed"                      "-e"        "fwdemo -" $D e
   try "Tab still completes files"                   "some-file" "fwdemo some-f" $'\t'
   send $'\x15'$'\x10'; rd .3; send $U; rd .3; send $D; rd .4; send $'\x15'; rd .3
